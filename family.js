@@ -1,11 +1,13 @@
 'use strict';
 const R=Rewards,Cloud=FamilyCloud,$=id=>document.getElementById(id),esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let wallets=[],active=null,tab='entry',busy=false,editing=null,renaming=null,undo=null,toastTimer,clockTimer,pendingTap=null;
-const THEME_KEY='joetou.family.theme.v1',THEMES=[['default','預設色','#fff8f0'],['blue','淺藍','#eef6ff'],['green','淺綠','#eef8f0'],['pink','粉紅','#fff0f5']];
-let backgroundTheme='default';try{const value=localStorage.getItem(THEME_KEY);if(THEMES.some(t=>t[0]===value))backgroundTheme=value;}catch(_){}
-function applyBackground(){if(document.documentElement)document.documentElement.dataset.theme=backgroundTheme;}
-function setBackground(value){if(!THEMES.some(t=>t[0]===value))return;try{localStorage.setItem(THEME_KEY,value);}catch(_){toast('顏色已套用，但此瀏覽器未能記住選擇。');backgroundTheme=value;applyBackground();render();return;}backgroundTheme=value;applyBackground();render();toast('背景顏色已儲存在此裝置。');}
-function backgroundSettings(){return `<section class="panel"><h3>背景顏色</h3><div class="theme-options" role="radiogroup" aria-label="背景顏色">${THEMES.map(([id,name,color])=>`<button type="button" role="radio" aria-checked="${backgroundTheme===id}" data-theme="${id}" class="theme-option"><span class="theme-swatch" style="background:${color}" aria-hidden="true"></span>${name}<span aria-hidden="true">${backgroundTheme===id?'✓':''}</span></button>`).join('')}</div><p class="hint">只在此裝置記住顏色，不影響家人其他裝置。</p></section>`;}
+const THEME_KEY='joetou.family.theme.v1',WALLET_THEME_KEY='joetou.family.wallet-themes.v1',THEMES=[['default','預設','#fff8f0'],['green','淺綠','#eef8f0'],['dark-green','深綠','#205a45'],['blue','淺藍','#eef6ff'],['dark-blue','深藍','#214977'],['pink','粉紅','#fff0f5'],['red','紅色','#b83246']];
+let backgroundTheme='default',legacyTheme='default',walletThemes={};
+const validTheme=value=>THEMES.some(t=>t[0]===value);
+try{const value=localStorage.getItem(THEME_KEY);if(validTheme(value))legacyTheme=value;const saved=JSON.parse(localStorage.getItem(WALLET_THEME_KEY));if(saved&&typeof saved==='object'&&!Array.isArray(saved))walletThemes=saved;}catch(_){}
+function applyBackground(){const value=active&&Object.hasOwn(walletThemes,active)?walletThemes[active]:legacyTheme;backgroundTheme=validTheme(value)?value:'default';if(document.documentElement)document.documentElement.dataset.theme=backgroundTheme;}
+function setBackground(value){if(!active||!validTheme(value))return;walletThemes[active]=value;let saved=true;try{localStorage.setItem(WALLET_THEME_KEY,JSON.stringify(walletThemes));}catch(_){saved=false;}render();toast(saved?'此成員的背景顏色已儲存在此裝置。':'顏色已套用，但此瀏覽器未能記住選擇。');}
+function backgroundSettings(){return `<section class="panel"><h3>此成員的背景顏色</h3><div class="theme-options" role="radiogroup" aria-label="背景顏色">${THEMES.map(([id,name,color])=>`<button type="button" role="radio" aria-checked="${backgroundTheme===id}" data-theme="${id}" class="theme-option"><span class="theme-swatch" style="background:${color}" aria-hidden="true"></span>${name}<span aria-hidden="true">${backgroundTheme===id?'✓':''}</span></button>`).join('')}</div><p class="hint">每個成員銀包可選不同顏色，只在此裝置記住；切換成員會自動切換顏色。</p></section>`;}
 applyBackground();
 const PREF='joetou.family.view.v1';try{const p=JSON.parse(localStorage.getItem(PREF));active=p?.wallet||null;}catch(_){}
 function preference(){try{const p=JSON.parse(localStorage.getItem(PREF))||{};localStorage.setItem(PREF,JSON.stringify({wallet:active,tab:['entry','redeem'].includes(tab)?tab:p.tab||'entry'}));}catch(_){}}
@@ -37,7 +39,7 @@ function logo(id){return id.startsWith('other')?'<span class="logo custom-logo">
 function bank(id,state,mode='entry',readonly=false){const c=R.catalog.find(c=>c[0]===id),name=state.names[id]||c[1],rows=state.records[id],t=R.totals(rows);
  return `<article class="bank-row${readonly?' snapshot-card':''}"><div class="bank-label">${logo(id)}<strong title="${esc(name)}">${esc(name)}</strong></div><div class="slots">${rows.map((x,i)=>{const label=R.resultLabel(x),cls=x.redeemed?'redeemed':(x.amount===0?'word-result':'');return readonly?`<span class="${cls}">${esc(label)}</span>`:`<button data-slot="${id}:${i}" class="${cls}" aria-label="${esc(name)}第${i+1}次 ${esc(label)}${x.amount>0?'元':''}${x.redeemed?' 已核銷，單擊取消核銷，雙擊修改結果':R.slotAction(x)==='redeem'?' 單擊核銷，雙擊修改結果':' 點按選結果'}">${x.redeemed?'<s>':''}${esc(label)}${x.redeemed?'</s>':''}</button>`;}).join('')}</div><div class="row-balance" aria-label="待核銷${t.left}元">${t.left}</div></article>`;
 }
-function render(){const w=current();$('wallet-tabs').innerHTML=wallets.map(x=>`<button role="tab" aria-selected="${x.id===active}" data-wallet="${x.id}">${esc(x.name)}</button>`).join('');
+function render(){applyBackground();const w=current();$('wallet-tabs').innerHTML=wallets.map(x=>`<button role="tab" aria-selected="${x.id===active}" data-wallet="${x.id}">${esc(x.name)}</button>`).join('');
  if(!w){$('summary').innerHTML='';$('title').textContent='新增你的家庭銀包';$('guide').textContent='按「＋銀包」加入成員。';$('period').textContent='';$('content').innerHTML='';return;}
  const s=w.state,t=total(s);$('summary').innerHTML=[['中獎',t.total],['已核銷',t.used],['待核銷',t.left]].map(([label,n])=>`<div><small>${label}</small><strong>${n}</strong></div>`).join('');
  $('title').textContent=w.name;$('guide').textContent='單擊：核銷／還原　雙擊：改結果';$('period').textContent='期間：'+R.periodLabel(s.periodStart);

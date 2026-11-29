@@ -20,3 +20,13 @@ body{padding-bottom:12px;background:#fff8f0}header{padding:6px 10px 4px!importan
 :root[data-theme="pink"]{--page-background:#fff0f5;--heading-background:#ffe0ec}
 html,body{background:var(--page-background)}header{background:var(--heading-background)!important}#panel-dialog{background:var(--page-background)}
 .theme-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.theme-option{display:flex;align-items:center;gap:8px;min-height:44px;padding:9px 10px;background:white;border:2px solid #e9dbe1;border-radius:10px;color:#593849}.theme-option[aria-checked=true]{border-color:#b83062;box-shadow:0 0 0 1px #b83062}.theme-option>span:last-child{margin-left:auto;color:#b83062;font-weight:700}.theme-swatch{width:24px;height:24px;border:1px solid #cbbbc5;border-radius:50%;flex-shrink:0}
+
+/* Per-member colours; pale header and white cards retain readable contrast. */
+:root{--page-label:#735e68}
+:root[data-theme="dark-green"]{--page-background:#205a45;--heading-background:#dfefe3;--page-label:#ffffff}
+:root[data-theme="dark-blue"]{--page-background:#214977;--heading-background:#dfedff;--page-label:#ffffff}
+:root[data-theme="red"]{--page-background:#b83246;--heading-background:#ffe0e4;--page-label:#ffffff}
+#period,#guide{color:var(--page-label)}
+#panel-dialog .dialog-heading{background:var(--heading-background);border-radius:8px;padding:8px}
+#wallet-tabs button{font-size:17px;font-weight:750;min-height:40px;padding:7px 13px;border-width:2px}
+#wallet-tabs button[aria-selected=true]{box-shadow:0 2px 4px #0002}
