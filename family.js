@@ -9,19 +9,20 @@ function applyBackground(){const value=active&&Object.hasOwn(walletThemes,active
 function setBackground(value){if(!active||!validTheme(value))return;walletThemes[active]=value;let saved=true;try{localStorage.setItem(WALLET_THEME_KEY,JSON.stringify(walletThemes));}catch(_){saved=false;}render();toast(saved?'此成員的背景顏色已儲存在此裝置。':'顏色已套用，但此瀏覽器未能記住選擇。');}
 function backgroundSettings(){return `<section class="panel"><h3>此成員的背景顏色</h3><div class="theme-options" role="radiogroup" aria-label="背景顏色">${THEMES.map(([id,name,color])=>`<button type="button" role="radio" aria-checked="${backgroundTheme===id}" data-theme="${id}" class="theme-option"><span class="theme-swatch" style="background:${color}" aria-hidden="true"></span>${name}<span aria-hidden="true">${backgroundTheme===id?'✓':''}</span></button>`).join('')}</div><p class="hint">每個成員銀包可選不同顏色，只在此裝置記住；切換成員會自動切換顏色。</p></section>`;}
 applyBackground();
+const FINALE=window.RewardsFinale,activityEnded=()=>!!FINALE?.ended();
 const PREF='joetou.family.view.v1';try{const p=JSON.parse(localStorage.getItem(PREF));active=p?.wallet||null;}catch(_){}
 function preference(){try{const p=JSON.parse(localStorage.getItem(PREF))||{};localStorage.setItem(PREF,JSON.stringify({wallet:active,tab:['entry','redeem'].includes(tab)?tab:p.tab||'entry'}));}catch(_){}}
 const current=()=>wallets.find(w=>w.id===active),total=s=>R.totals(Object.values(s.records).flat());
 function toast(message){clearTimeout(toastTimer);$('status').textContent=message;$('status').className='show';toastTimer=setTimeout(()=>$('status').className='',8000);}
 function connection(message,error=false){$('connection').textContent=message;$('connection').className=error?'error':'';}
 function lock(value){busy=value;$('workspace').classList.toggle('busy',value);$('nav').classList.toggle('busy',value);$('panel-content').classList.toggle('busy',value);$('logout').disabled=value;$('amounts').querySelectorAll('button').forEach(b=>b.disabled=value);}
-function showAuth(clearSelection=true){cancelPendingTap();$('panel-content').innerHTML='';wallets=[];if(clearSelection)active=null;undo=null;editing=null;$('workspace').hidden=true;$('nav').hidden=true;$('logout').hidden=true;$('auth').hidden=false;$('summary').innerHTML='';for(const id of ['picker','name-dialog','panel-dialog'])if($(id).open)$(id).close();connection('請登入家庭帳號');}
+function showAuth(clearSelection=true){FINALE?.hide();cancelPendingTap();$('panel-content').innerHTML='';wallets=[];if(clearSelection)active=null;undo=null;editing=null;$('workspace').hidden=true;$('nav').hidden=true;$('logout').hidden=true;$('auth').hidden=false;$('summary').innerHTML='';for(const id of ['picker','name-dialog','panel-dialog'])if($(id).open)$(id).close();connection('請登入家庭帳號');}
 function validateWallet(w){if(!w||typeof w.id!=='string'||typeof w.name!=='string'||!Number.isSafeInteger(w.revision))throw Error('銀包資料格式不正確。');R.validate(w.state);return w;}
 async function load({silent=false}={}){
  if(busy||pendingTap||!Cloud.loggedIn()||Cloud.needsPassword?.())return;lock(true);
  try{connection('正在同步雲端…');const rows=(await Cloud.list()).map(validateWallet);
  // Archive each completed period before displaying its cleared current period.
- for(let i=0;i<rows.length;i++){const state=structuredClone(rows[i].state);if(R.rollover(state)){try{rows[i]=validateWallet(await Cloud.update(rows[i],{state}));}catch(e){if(e.conflict){wallets=(await Cloud.list()).map(validateWallet);throw e;}throw e;}}}
+ for(let i=0;i<rows.length;i++){const state=structuredClone(rows[i].state);if(!activityEnded()&&R.rollover(state)){try{rows[i]=validateWallet(await Cloud.update(rows[i],{state}));}catch(e){if(e.conflict){wallets=(await Cloud.list()).map(validateWallet);throw e;}throw e;}}}
  const previous=current();wallets=rows;if(!wallets.some(w=>w.id===active))active=wallets[0]?.id||null;
  if(previous&&current()?.revision!==previous.revision){undo=null;if($('picker').open){$('picker').close();editing=null;toast('這個銀包已有更新，請重新選擇金額。');}}
  $('auth').hidden=true;$('workspace').hidden=false;$('nav').hidden=false;$('logout').hidden=false;render();preference();connection('已同步雲端 · '+new Date().toLocaleTimeString('zh-Hant',{hour:'2-digit',minute:'2-digit'}));
@@ -29,7 +30,7 @@ async function load({silent=false}={}){
 }
 function schedule(){clearTimeout(clockTimer);if(Cloud.loggedIn())clockTimer=setTimeout(()=>load({silent:true}),Math.max(500,Math.min(15000,R.periodAt().next-Date.now()+100)));}
 async function mutate(fn,message){
- if(busy||!current())return false;lock(true);const wallet=current(),before=structuredClone(wallet.state);
+ if(activityEnded()){render();toast('活動已結束，消費及核銷功能暫停。');return false;}if(busy||!current())return false;lock(true);const wallet=current(),before=structuredClone(wallet.state);
  try{if(!navigator.onLine)throw Error('目前離線，變更未儲存。請連線後再操作。');const state=structuredClone(before);
  if(R.rollover(state)){const next=validateWallet(await Cloud.update(wallet,{state}));wallets=wallets.map(w=>w.id===next.id?next:w);undo=null;render();throw Error('上一期已存入歷史，請在新一期重新操作。');}
  fn(state);state.updatedAt=Date.now();R.validate(state);const next=validateWallet(await Cloud.update(wallet,{state}));wallets=wallets.map(w=>w.id===next.id?next:w);undo={id:next.id,revision:next.revision,state:before};render();connection('已儲存至雲端');toast(message);return true;
@@ -39,7 +40,7 @@ function logo(id){return id.startsWith('other')?'<span class="logo custom-logo">
 function bank(id,state,mode='entry',readonly=false){const c=R.catalog.find(c=>c[0]===id),name=state.names[id]||c[1],rows=state.records[id],t=R.totals(rows);
  return `<article class="bank-row${readonly?' snapshot-card':''}"><div class="bank-label">${logo(id)}<strong title="${esc(name)}">${esc(name)}</strong></div><div class="slots">${rows.map((x,i)=>{const label=R.resultLabel(x),cls=x.redeemed?'redeemed':(x.amount===0?'word-result':'');return readonly?`<span class="${cls}">${esc(label)}</span>`:`<button data-slot="${id}:${i}" class="${cls}" aria-label="${esc(name)}第${i+1}次 ${esc(label)}${x.amount>0?'元':''}${x.redeemed?' 已核銷，單擊取消核銷，雙擊修改結果':R.slotAction(x)==='redeem'?' 單擊核銷，雙擊修改結果':' 點按選結果'}">${x.redeemed?'<s>':''}${esc(label)}${x.redeemed?'</s>':''}</button>`;}).join('')}</div><div class="row-balance" aria-label="待核銷${t.left}元">${t.left}</div></article>`;
 }
-function render(){applyBackground();const w=current();$('wallet-tabs').innerHTML=wallets.map(x=>`<button role="tab" aria-selected="${x.id===active}" data-wallet="${x.id}">${esc(x.name)}</button>`).join('');
+function render(){if(activityEnded()){cancelPendingTap();editing=null;undo=null;for(const id of ['picker','name-dialog','panel-dialog'])if($(id).open)$(id).close();FINALE.render(wallets);return;}applyBackground();const w=current();$('wallet-tabs').innerHTML=wallets.map(x=>`<button role="tab" aria-selected="${x.id===active}" data-wallet="${x.id}">${esc(x.name)}</button>`).join('');
  if(!w){$('summary').innerHTML='';$('title').textContent='新增你的家庭銀包';$('guide').textContent='按「＋銀包」加入成員。';$('period').textContent='';$('content').innerHTML='';return;}
  const s=w.state,t=total(s);$('summary').innerHTML=[['中獎',t.total],['已核銷',t.used],['待核銷',t.left]].map(([label,n])=>`<div><small>${label}</small><strong>${n}</strong></div>`).join('');
  $('title').textContent=w.name;$('guide').textContent='單擊：核銷／還原　雙擊：改結果';$('period').textContent='期間：'+R.periodLabel(s.periodStart);
@@ -52,18 +53,18 @@ function settings(w){const s=w.state,row=(c,selected,i)=>`<div class="manage">${
  $('content').innerHTML=backgroundSettings()+`<section class="panel"><h3>目前銀包：${esc(w.name)}</h3><button data-rename="yes">修改成員名字</button></section><section class="panel"><h3>我的支付 App</h3>${s.selected.map((id,i)=>row(R.catalog.find(c=>c[0]===id),true,i)).join('')}</section><section class="panel"><h3>其他可選支付 App</h3>${R.catalog.filter(c=>!s.selected.includes(c[0])).map(c=>row(c,false,0)).join('')}<p>移出只會隱藏，不會刪除金額。</p></section><section class="panel family-help"><h3>家庭版使用說明</h3><ol><li>上方名字分頁切換銀包，按「＋銀包」新增成員。</li><li>未抽：點按輸入結果。已有結果：單擊反覆切換核銷／未核銷，雙擊修改金額或劵類。0元顯示謝謝參與；滿減劵、禮遇劵及未抽均以0元計算。改結果會取消原核銷，選錯可用主畫面撤銷。</li><li>每週五 00:00（澳門時間）換期，先保存歷史再清零。關閉時，下次連線開啟會補做。</li><li>各裝置登入同一帳號，即可共同管理。操作後顯示「已儲存至雲端」才算完成。</li><li>其他裝置的更新約 15 秒內載入，回到網頁亦會同步。同時改同一銀包時，會要求重新確認，避免覆蓋家人更新。</li></ol></section><section class="panel"><h3>雲端及私隱</h3><p>家庭版資料存放在 Supabase 雲端，只有登入同一家庭帳號才可存取。家庭版不載入個人版的使用統計。離線時不能修改。</p><p>請保持裝置日期正確。登出會清除本機登入憑證；雲端銀包仍保留。個人版的本機紀錄不會自動搬入此版本。</p></section>`;}
 $('wallet-tabs').onclick=e=>{const b=e.target.closest('[data-wallet]');if(!b||busy)return;cancelPendingTap();active=b.dataset.wallet;undo=null;editing=null;render();preference();};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(busy)return;tab=b.dataset.tab;render();if(!$('panel-dialog').open)$('panel-dialog').showModal();});
-$('add-wallet').onclick=()=>{if(busy)return;renaming=null;$('name-title').textContent='新增家庭成員銀包';$('wallet-name').value='';$('name-dialog').showModal();};
+$('add-wallet').onclick=()=>{if(activityEnded()){render();return;}if(busy)return;renaming=null;$('name-title').textContent='新增家庭成員銀包';$('wallet-name').value='';$('name-dialog').showModal();};
 $('cancel-name').onclick=()=>$('name-dialog').close();
-$('name-form').onsubmit=async e=>{e.preventDefault();if(busy)return;const name=$('wallet-name').value.trim();if(!name)return;lock(true);$('name-form').querySelector('button[type=submit]').disabled=true;
+$('name-form').onsubmit=async e=>{e.preventDefault();if(activityEnded()){render();return;}if(busy)return;const name=$('wallet-name').value.trim();if(!name)return;lock(true);$('name-form').querySelector('button[type=submit]').disabled=true;
  try{const w=renaming?await Cloud.update(current(),{name}):await Cloud.add(name,R.fresh(),wallets.length);validateWallet(w);wallets=renaming?wallets.map(x=>x.id===w.id?w:x):[...wallets,w];active=w.id;undo=null;$('name-dialog').close();render();preference();toast('銀包已儲存至雲端。');}catch(err){toast(err.message);connection(err.message,true);}finally{lock(false);$('name-form').querySelector('button[type=submit]').disabled=false;}};
 $('cancel-picker').onclick=()=>{if(!busy)$('picker').close();};
 $('amounts').innerHTML=R.amounts.map(n=>`<button data-amount="${n}">${n}元</button>`).join('')+'<button data-amount="pending">未抽</button><button data-amount="discount">滿減劵</button><button data-amount="benefit">禮遇劵</button>';
 $('amounts').onclick=async e=>{const b=e.target.closest('[data-amount]');if(!b||!editing||busy)return;const {id,i,wallet,revision}=editing,w=current();if(w?.id!==wallet||w.revision!==revision){$('picker').close();toast('銀包已更新，請重新選擇。');return;}const choice=b.dataset.amount;const outcome=choice==='pending'?{amount:0,redeemed:false,recorded:false}:choice==='discount'?{amount:0,redeemed:false,recorded:true,discount:true}:choice==='benefit'?{amount:0,redeemed:false,recorded:true,benefit:true}:{amount:Number(choice),redeemed:false,recorded:true};if(!['pending','discount','benefit',...R.amounts.map(String)].includes(choice))return;const ok=await mutate(s=>s.records[id][i]=outcome,'結果已儲存至雲端。');if(ok)$('picker').close();};
 // Delay a single tap so a double tap never sends an accidental cloud write.
 function cancelPendingTap(){if(pendingTap)clearTimeout(pendingTap.timer);pendingTap=null;}
-function pickSlot(id,i){if(busy||!current())return;cancelPendingTap();editing={id,i,wallet:active,revision:current().revision};$('picker-title').textContent=(current().state.names[id]||R.catalog.find(c=>c[0]===id)[1])+' · 第 '+(i+1)+' 次';if(!$('picker').open)$('picker').showModal();}
+function pickSlot(id,i){if(activityEnded()){render();return;}if(busy||!current())return;cancelPendingTap();editing={id,i,wallet:active,revision:current().revision};$('picker-title').textContent=(current().state.names[id]||R.catalog.find(c=>c[0]===id)[1])+' · 第 '+(i+1)+' 次';if(!$('picker').open)$('picker').showModal();}
 async function applyTap(tap){if(busy||!current()||active!==tap.wallet||current().revision!==tap.revision){toast('銀包已有更新，請重新點按。');return;}await mutate(s=>{const x=s.records[tap.id][tap.i];x.redeemed=!x.redeemed;},'核銷狀態已儲存至雲端。');}
-async function tapSlot(id,i){if(!R.hasResult(current().state.records[id][i])){pickSlot(id,i);return;}if(pendingTap){const old=pendingTap;if(old.id===id&&old.i===i&&old.wallet===active){cancelPendingTap();pickSlot(id,i);return;}cancelPendingTap();await applyTap(old);if(busy||active!==old.wallet)return;}
+async function tapSlot(id,i){if(activityEnded()){render();return;}if(!R.hasResult(current().state.records[id][i])){pickSlot(id,i);return;}if(pendingTap){const old=pendingTap;if(old.id===id&&old.i===i&&old.wallet===active){cancelPendingTap();pickSlot(id,i);return;}cancelPendingTap();await applyTap(old);if(busy||active!==old.wallet)return;}
 const tap={id,i,wallet:active,revision:current().revision};pendingTap=tap;tap.timer=setTimeout(async()=>{if(pendingTap!==tap)return;pendingTap=null;await applyTap(tap);},350);}
 $('content').ondblclick=e=>{const b=e.target.closest('[data-slot]');if(!b||busy||!current())return;e.preventDefault?.();const [id,n]=b.dataset.slot.split(':');pickSlot(id,Number(n));};
 $('picker').onclose=()=>{editing=null;};
@@ -92,3 +93,5 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 window.addEventListener('storage',e=>{if(e.key==='joetou.family.auth.v1')location.reload();});
 (async()=>{showAuth(false);if(!Cloud.ready()){$('auth-message').textContent='家庭版正在準備雲端服務，暫未開放登入。';$('login-form').classList.add('busy');connection('尚未接駁雲端');return;}try{await Cloud.acceptRecovery();}catch(e){authError(e);connection('請重新申請電郵連結',true);return;}if(Cloud.needsPassword?.()){$('login-form').hidden=true;$('password-form').hidden=false;connection('請設定新密碼');return;}if(Cloud.loggedIn())await load();})();
 window.canApplyAppUpdate=()=>!pendingTap&&!editing&&!busy&&!renaming&&!Cloud.needsPassword?.();
+
+setInterval(()=>{if(activityEnded()&&Cloud.loggedIn()&&!Cloud.needsPassword?.())render();},1000);

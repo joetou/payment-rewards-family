@@ -30,3 +30,5 @@ html,body{background:var(--page-background)}header{background:var(--heading-back
 #panel-dialog .dialog-heading{background:var(--heading-background);border-radius:8px;padding:8px}
 #wallet-tabs button{font-size:17px;font-weight:750;min-height:40px;padding:7px 13px;border-width:2px}
 #wallet-tabs button[aria-selected=true]{box-shadow:0 2px 4px #0002}
+
+body.activity-ended{background:#fff6e9}body.activity-ended>header,body.activity-ended>main{display:none}body.activity-ended>#finale{display:block}body.activity-ended>#status{display:none}

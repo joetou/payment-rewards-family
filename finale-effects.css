@@ -1,0 +1,15 @@
+
+.opening-gift{position:absolute;width:48px;height:52px;z-index:1;animation:giftBob 4s ease-in-out infinite;filter:drop-shadow(0 5px 4px #7d22343d)}
+.gift-box{position:absolute;left:4px;top:23px;width:40px;height:29px;background:linear-gradient(110deg,var(--box),#ffffff20);border:1px solid #ffffff55;border-radius:3px 3px 6px 6px}
+.gift-box:after,.gift-lid:after{content:'';position:absolute;left:16px;top:0;width:8px;height:100%;background:#ffe396}
+.gift-lid{position:absolute;left:0;top:17px;width:48px;height:11px;border-radius:3px;background:var(--box);border:1px solid #ffffff77;transform-origin:8px 9px;animation:openLid 6s ease-in-out infinite;animation-delay:var(--delay)}
+.gift-bow{position:absolute;left:13px;top:-12px;width:22px;height:13px;border:5px solid #ffe396;border-radius:50% 50% 15% 15%;transform:rotate(-8deg)}
+.gift-star{position:absolute;left:17px;top:17px;color:#ffe17a;font-size:19px;text-shadow:0 0 8px #fff1a4;opacity:0;animation:burstStar 6s ease-out infinite;animation-delay:var(--delay);pointer-events:none}
+.gift-glow{position:absolute;inset:2px -8px -5px;border-radius:50%;background:radial-gradient(ellipse,#ffe59a88,transparent 68%);opacity:0;animation:giftGlow 6s infinite;animation-delay:var(--delay)}
+@keyframes giftBob{50%{transform:translateY(-9px) rotate(4deg)}}
+@keyframes openLid{0%,22%,72%,100%{transform:translate(0,0) rotate(0)}30%,57%{transform:translate(-7px,-25px) rotate(-24deg)}64%{transform:translate(0,-8px) rotate(-8deg)}}
+@keyframes burstStar{0%,27%{opacity:0;transform:translate(0,0) scale(.2)}34%{opacity:1}60%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(110deg) scale(1.2)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.2)}}
+@keyframes giftGlow{0%,24%,68%,100%{opacity:0}34%,50%{opacity:1}}
+:host .chart-row,.chart-row{grid-template-columns:90px minmax(0,1fr) 48px}.bank-name{display:flex;align-items:center;gap:6px;min-width:0;text-align:left}.bank-name img{width:25px;height:25px;object-fit:contain;border-radius:6px;background:white;flex-shrink:0}.bank-name .custom-bank{display:inline-flex;width:25px;height:25px;align-items:center;justify-content:center;background:#f1e8ef;border-radius:6px;font-size:9px;flex-shrink:0}.bank-name .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}:host .bank,.bank{grid-template-columns:90px minmax(0,1fr)}
+@media(max-width:450px){.opening-gift{transform:scale(.8)}:host .chart-row,.chart-row{gap:6px;grid-template-columns:83px minmax(0,1fr) 44px}}
+@media(prefers-reduced-motion:reduce){.opening-gift,.gift-lid,.gift-star,.gift-glow{animation:none!important}.gift-star{display:none}}

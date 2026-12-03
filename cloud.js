@@ -22,7 +22,7 @@ const cloud={ready,loggedIn:()=>!!session,needsPassword:()=>!!session?.recovery,
  async password(password){const user=await request('/auth/v1/user',{method:'PUT',body:{password}});session.user=user;store({...session,recovery:false,expires_in:Math.max(60,(session.expires_at-Date.now())/1000)});},
  async logout(){try{if(session)await request('/auth/v1/logout?scope=local',{method:'POST'});}finally{store(null);}},
  async list(){return request('/rest/v1/family_wallets?select=*&order=position.asc,id.asc');},
- async add(name,state,position){const rows=await request('/rest/v1/family_wallets',{method:'POST',headers:{Prefer:'return=representation'},body:{name,state,position}});return rows[0];},
- async update(wallet,changes){const rows=await request('/rest/v1/family_wallets?id=eq.'+encodeURIComponent(wallet.id)+'&revision=eq.'+wallet.revision,{method:'PATCH',headers:{Prefer:'return=representation'},body:changes});if(rows.length!==1){const e=Error('家人剛更新了這個銀包，已重新載入。請確認後再操作一次。');e.conflict=true;throw e;}return rows[0];}
+ async add(name,state,position){if(Date.now()>=Date.parse('2026-12-18T00:00:00+08:00'))throw Error('活動已結束，暫停修改。');const rows=await request('/rest/v1/family_wallets',{method:'POST',headers:{Prefer:'return=representation'},body:{name,state,position}});return rows[0];},
+ async update(wallet,changes){if(Date.now()>=Date.parse('2026-12-18T00:00:00+08:00'))throw Error('活動已結束，暫停修改。');const rows=await request('/rest/v1/family_wallets?id=eq.'+encodeURIComponent(wallet.id)+'&revision=eq.'+wallet.revision,{method:'PATCH',headers:{Prefer:'return=representation'},body:changes});if(rows.length!==1){const e=Error('家人剛更新了這個銀包，已重新載入。請確認後再操作一次。');e.conflict=true;throw e;}return rows[0];}
 };window.FamilyCloud=cloud;
 })();
