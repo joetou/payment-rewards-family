@@ -10,13 +10,14 @@ function setBackground(value){if(!active||!validTheme(value))return;walletThemes
 function backgroundSettings(){return `<section class="panel"><h3>此成員的背景顏色</h3><div class="theme-options" role="radiogroup" aria-label="背景顏色">${THEMES.map(([id,name,color])=>`<button type="button" role="radio" aria-checked="${backgroundTheme===id}" data-theme="${id}" class="theme-option"><span class="theme-swatch" style="background:${color}" aria-hidden="true"></span>${name}<span aria-hidden="true">${backgroundTheme===id?'✓':''}</span></button>`).join('')}</div><p class="hint">每個成員銀包可選不同顏色，只在此裝置記住；切換成員會自動切換顏色。</p></section>`;}
 applyBackground();
 const FINALE=window.RewardsFinale,activityEnded=()=>!!FINALE?.ended();
+let finaleActive=false;
 const PREF='joetou.family.view.v1';try{const p=JSON.parse(localStorage.getItem(PREF));active=p?.wallet||null;}catch(_){}
 function preference(){try{const p=JSON.parse(localStorage.getItem(PREF))||{};localStorage.setItem(PREF,JSON.stringify({wallet:active,tab:['entry','redeem'].includes(tab)?tab:p.tab||'entry'}));}catch(_){}}
 const current=()=>wallets.find(w=>w.id===active),total=s=>R.totals(Object.values(s.records).flat());
 function toast(message){clearTimeout(toastTimer);$('status').textContent=message;$('status').className='show';toastTimer=setTimeout(()=>$('status').className='',8000);}
 function connection(message,error=false){$('connection').textContent=message;$('connection').className=error?'error':'';}
 function lock(value){busy=value;$('workspace').classList.toggle('busy',value);$('nav').classList.toggle('busy',value);$('panel-content').classList.toggle('busy',value);$('logout').disabled=value;$('amounts').querySelectorAll('button').forEach(b=>b.disabled=value);}
-function showAuth(clearSelection=true){FINALE?.hide();cancelPendingTap();$('panel-content').innerHTML='';wallets=[];if(clearSelection)active=null;undo=null;editing=null;$('workspace').hidden=true;$('nav').hidden=true;$('logout').hidden=true;$('auth').hidden=false;$('summary').innerHTML='';for(const id of ['picker','name-dialog','panel-dialog'])if($(id).open)$(id).close();connection('請登入家庭帳號');}
+function showAuth(clearSelection=true){finaleActive=false;FINALE?.hide();cancelPendingTap();$('panel-content').innerHTML='';wallets=[];if(clearSelection)active=null;undo=null;editing=null;$('workspace').hidden=true;$('nav').hidden=true;$('logout').hidden=true;$('auth').hidden=false;$('summary').innerHTML='';for(const id of ['picker','name-dialog','panel-dialog'])if($(id).open)$(id).close();connection('請登入家庭帳號');}
 function validateWallet(w){if(!w||typeof w.id!=='string'||typeof w.name!=='string'||!Number.isSafeInteger(w.revision))throw Error('銀包資料格式不正確。');R.validate(w.state);return w;}
 async function load({silent=false}={}){
  if(busy||pendingTap||!Cloud.loggedIn()||Cloud.needsPassword?.())return;lock(true);
@@ -40,7 +41,7 @@ function logo(id){return id.startsWith('other')?'<span class="logo custom-logo">
 function bank(id,state,mode='entry',readonly=false){const c=R.catalog.find(c=>c[0]===id),name=state.names[id]||c[1],rows=state.records[id],t=R.totals(rows);
  return `<article class="bank-row${readonly?' snapshot-card':''}"><div class="bank-label">${logo(id)}<strong title="${esc(name)}">${esc(name)}</strong></div><div class="slots">${rows.map((x,i)=>{const label=R.resultLabel(x),cls=x.redeemed?'redeemed':(x.amount===0?'word-result':'');return readonly?`<span class="${cls}">${esc(label)}</span>`:`<button data-slot="${id}:${i}" class="${cls}" aria-label="${esc(name)}第${i+1}次 ${esc(label)}${x.amount>0?'元':''}${x.redeemed?' 已核銷，單擊取消核銷，雙擊修改結果':R.slotAction(x)==='redeem'?' 單擊核銷，雙擊修改結果':' 點按選結果'}">${x.redeemed?'<s>':''}${esc(label)}${x.redeemed?'</s>':''}</button>`;}).join('')}</div><div class="row-balance" aria-label="待核銷${t.left}元">${t.left}</div></article>`;
 }
-function render(){if(activityEnded()){cancelPendingTap();editing=null;undo=null;for(const id of ['picker','name-dialog','panel-dialog'])if($(id).open)$(id).close();FINALE.render(wallets);return;}applyBackground();const w=current();$('wallet-tabs').innerHTML=wallets.map(x=>`<button role="tab" aria-selected="${x.id===active}" data-wallet="${x.id}">${esc(x.name)}</button>`).join('');
+function render(){if(activityEnded()){finaleActive=true;cancelPendingTap();editing=null;undo=null;for(const id of ['picker','name-dialog','panel-dialog'])if($(id).open)$(id).close();FINALE.render(wallets);return;}applyBackground();const w=current();$('wallet-tabs').innerHTML=wallets.map(x=>`<button role="tab" aria-selected="${x.id===active}" data-wallet="${x.id}">${esc(x.name)}</button>`).join('');
  if(!w){$('summary').innerHTML='';$('title').textContent='新增你的家庭銀包';$('guide').textContent='按「＋銀包」加入成員。';$('period').textContent='';$('content').innerHTML='';return;}
  const s=w.state,t=total(s);$('summary').innerHTML=[['中獎',t.total],['已核銷',t.used],['待核銷',t.left]].map(([label,n])=>`<div><small>${label}</small><strong>${n}</strong></div>`).join('');
  $('title').textContent=w.name;$('guide').textContent='單擊：核銷／還原　雙擊：改結果';$('period').textContent='期間：'+R.periodLabel(s.periodStart);
@@ -90,8 +91,8 @@ $('password-form').onsubmit=e=>{e.preventDefault();authAction(async()=>{await Cl
 $('logout').onclick=async()=>{if(busy)return;lock(true);try{await Cloud.logout();}catch(_){}finally{showAuth();lock(false);clearTimeout(clockTimer);}};
 window.addEventListener('focus',()=>load({silent:true}));window.addEventListener('online',()=>load({silent:true}));window.addEventListener('offline',()=>connection('目前離線，請連線後再修改。',true));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')load({silent:true});});
-window.addEventListener('storage',e=>{if(e.key==='joetou.family.auth.v1')location.reload();});
+window.addEventListener('storage',e=>{if(e.key==='joetou.family.auth.v1'){const action=Cloud.syncStoredSession();if(action!=='refreshed')location.reload();}});
 (async()=>{showAuth(false);if(!Cloud.ready()){$('auth-message').textContent='家庭版正在準備雲端服務，暫未開放登入。';$('login-form').classList.add('busy');connection('尚未接駁雲端');return;}try{await Cloud.acceptRecovery();}catch(e){authError(e);connection('請重新申請電郵連結',true);return;}if(Cloud.needsPassword?.()){$('login-form').hidden=true;$('password-form').hidden=false;connection('請設定新密碼');return;}if(Cloud.loggedIn())await load();})();
 window.canApplyAppUpdate=()=>!pendingTap&&!editing&&!busy&&!renaming&&!Cloud.needsPassword?.();
 
-setInterval(()=>{if(activityEnded()&&Cloud.loggedIn()&&!Cloud.needsPassword?.())render();},1000);
+setInterval(()=>{if(!finaleActive&&wallets.length&&activityEnded()&&Cloud.loggedIn()&&!Cloud.needsPassword?.())render();},1000);

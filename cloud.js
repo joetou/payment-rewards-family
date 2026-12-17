@@ -14,7 +14,14 @@ async function request(path,{method='GET',body,auth=true,headers={}}={}){
 }
 async function refresh(){if(refreshing)return refreshing;refreshing=(async()=>{const token=session?.refresh_token;if(!token)throw Error('請重新登入。');try{const s=await request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:token},auth:false});store({...s,recovery:session?.recovery});}catch(e){if(e.status===400||e.status===401)store(null);throw e;}})();try{await refreshing;}finally{refreshing=null;}}
 const authBody=(email,password)=>({email,password});
-const cloud={ready,loggedIn:()=>!!session,needsPassword:()=>!!session?.recovery,user:()=>session?.user,
+// Adopt another tab's token rotation without writing it back or reloading the page.
+function syncStoredSession(){
+ let next=null;try{next=JSON.parse(localStorage.getItem(KEY));}catch(_){}
+ if(!next?.access_token||!next?.refresh_token)next=null;
+ const sameAccount=!!session&&!!next&&session.user?.id===next.user?.id&&!!session.recovery===!!next.recovery;
+ session=next;return sameAccount?'refreshed':next?'signed-in':'signed-out';
+}
+const cloud={syncStoredSession,ready,loggedIn:()=>!!session,needsPassword:()=>!!session?.recovery,user:()=>session?.user,
  async login(email,password){store(await request('/auth/v1/token?grant_type=password',{method:'POST',body:authBody(email,password),auth:false}));},
  async signup(email,password){const s=await request('/auth/v1/signup?redirect_to='+encodeURIComponent(APP_URL),{method:'POST',body:authBody(email,password),auth:false});if(s.access_token)store(s);return !!s.access_token;},
  async reset(email){await request('/auth/v1/recover?redirect_to='+encodeURIComponent(APP_URL),{method:'POST',body:{email},auth:false});},
